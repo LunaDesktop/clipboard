@@ -58,17 +58,29 @@ struct Layout {
     footer: Rect,
 }
 
-fn layout(app: &App, size: Size, theme: &Theme) -> Layout {
+fn layout(app: &App, size: Size, theme: &Theme, text: &TextEngine) -> Layout {
     let header = Rect::from_xywh(0.0, 0.0, size.width, HEADER_HEIGHT);
+    // Wyszukiwarka siedzi w pasku tytułu: za tytułem, przed kontrolkami okna.
+    //
+    // The search field lives in the title bar, after the title and before the
+    // window controls.
+    let content = HeaderBar::new()
+        .controls(ControlsSide::Right)
+        .controls_layout(header, theme)
+        .content;
+    let title_width = text
+        .measure(&tr("Clipboard"), theme.typography.body.size, weight::BOLD)
+        .width;
     let search_h = app.search.height(theme);
+    let search_x = content.x() + title_width + theme.spacing.md;
     let search = Rect::from_xywh(
-        PAD,
-        header.bottom() + 8.0,
-        (size.width - 2.0 * PAD).max(0.0),
+        search_x,
+        header.center().y - search_h / 2.0,
+        (content.right() - search_x).max(0.0),
         search_h,
     );
     let footer = Rect::from_xywh(0.0, size.height - FOOTER_HEIGHT, size.width, FOOTER_HEIGHT);
-    let top = search.bottom() + 6.0;
+    let top = header.bottom();
     let list = Rect::from_xywh(0.0, top, size.width, (footer.y() - top).max(0.0));
     Layout {
         header,
@@ -141,7 +153,7 @@ pub fn paint(app: &mut App, scene: &mut Scene, size: Size, theme: &Theme, text: 
         theme.colors.window_bg,
     );
 
-    let lay = layout(app, size, theme);
+    let lay = layout(app, size, theme, text);
     app.viewport = lay.list.height();
     app.clamp_scroll();
 
@@ -232,16 +244,20 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
         let color = if pinned {
             theme.colors.accent
         } else {
-            theme.colors.dim_text.scale_alpha(0.6)
+            // Unpinned stars must stay readable on the accent-tinted selection;
+            // `dim_text` at a low alpha disappeared into the background.
+            //
+            // Nieprzypięta gwiazdka musi być czytelna także na tle zaznaczenia.
+            theme.colors.text.scale_alpha(0.75)
         };
         paint_icon(
             ctx,
             IconName::Star,
             Rect::from_xywh(
-                pin_rect.center().x - 8.0,
-                pin_rect.center().y - 8.0,
-                16.0,
-                16.0,
+                pin_rect.center().x - 9.0,
+                pin_rect.center().y - 9.0,
+                18.0,
+                18.0,
             ),
             color,
         );
@@ -521,7 +537,7 @@ pub fn handle_events(
     theme: &Theme,
     text: &TextEngine,
 ) {
-    let lay = layout(app, size, theme);
+    let lay = layout(app, size, theme, text);
     app.viewport = lay.list.height();
     app.clamp_scroll();
     let header = HeaderBar::new().controls(ControlsSide::Right);
@@ -533,18 +549,26 @@ pub fn handle_events(
         }
         match event {
             Event::PointerMotion { position, .. } => {
+                // Przeciągnięcie rozpoczęte w polu filtra przesuwa okno.
+                if app.search.take_window_drag(*position, 5.0) {
+                    app.pending_move = true;
+                }
                 app.pointer = Some(*position);
                 app.hover = row_at(app, &lay, *position);
                 app.controls_hover = header.control_at(lay.header, theme, *position);
+                app.search
+                    .set_hover_clear(app.search.clear_at(lay.search, theme, *position));
             }
             Event::PointerLeave => {
                 app.pointer = None;
                 app.hover = None;
                 app.controls_hover = None;
+                app.search.set_hover_clear(false);
             }
             Event::PointerButton(button)
                 if button.state == ButtonState::Pressed && button.button == PointerButton::Left =>
             {
+                app.search.cancel_drag();
                 if let Some(control) = header.control_at(lay.header, theme, button.position) {
                     match control {
                         WindowControl::Minimize => app.pending_minimize = true,
@@ -559,6 +583,24 @@ pub fn handle_events(
                 if !app.about && app.search.clear_at(lay.search, theme, button.position) {
                     app.search.clear();
                     app.recompute();
+                    continue;
+                }
+                // Pole filtra jedzie w pasku tytułu: klik w nie ustawia kursor
+                // i nie zaczyna przeciągania okna.
+                //
+                // The filter is part of the title bar: clicking it places the
+                // caret instead of starting a window move.
+                if !app.about && app.search.contains(lay.search, button.position) {
+                    app.search.set_focused(true);
+                    let _ = app.search.place_cursor(
+                        lay.search,
+                        theme,
+                        text,
+                        button.position,
+                        button.modifiers.shift,
+                    );
+                    // Klik zostaje klikiem; dopiero ruch zamieni go w przeciąganie.
+                    app.search.begin_drag(button.position);
                     continue;
                 }
                 let hit = app
@@ -594,6 +636,9 @@ pub fn handle_events(
                     }
                 }
             }
+            Event::PointerButton(button) if button.state == ButtonState::Released => {
+                app.search.cancel_drag();
+            }
             Event::Scroll(scroll) => {
                 app.scroll -= scroll.dy;
                 app.clamp_scroll();
@@ -607,7 +652,6 @@ pub fn handle_events(
             _ => {}
         }
     }
-    let _ = text;
 }
 
 fn handle_key(app: &mut App, key: &KeyEvent, lay: &Layout) {
@@ -691,7 +735,12 @@ mod tests {
     #[test]
     fn typing_filters_the_list_through_key_events() {
         let mut app = app_with(&["cargo test", "git status"]);
-        let lay = layout(&app, Size::new(460.0, 560.0), &Theme::dark());
+        let lay = layout(
+            &app,
+            Size::new(460.0, 560.0),
+            &Theme::dark(),
+            &TextEngine::none(),
+        );
         for ch in ["g", "i", "t"] {
             let key = KeyEvent {
                 keysym: ch.chars().next().unwrap_or_default() as u32,
@@ -710,7 +759,12 @@ mod tests {
     #[test]
     fn typing_with_ctrl_does_not_insert_text() {
         let mut app = app_with(&["cargo test"]);
-        let lay = layout(&app, Size::new(460.0, 560.0), &Theme::dark());
+        let lay = layout(
+            &app,
+            Size::new(460.0, 560.0),
+            &Theme::dark(),
+            &TextEngine::none(),
+        );
         let mut modifiers = libluna_core::Modifiers::NONE;
         modifiers.ctrl = true;
         let key = KeyEvent {
@@ -735,7 +789,7 @@ mod tests {
         app.recompute();
         assert_eq!(app.visible.len(), 1);
 
-        let lay = layout(&app, size, &theme);
+        let lay = layout(&app, size, &theme, &text);
         let clear = app.search.clear_rect(lay.search, &theme).center();
         let click = Event::PointerButton(PointerEvent {
             position: clear,
@@ -747,6 +801,39 @@ mod tests {
 
         assert!(app.search.is_empty(), "„×” czyści frazę");
         assert_eq!(app.visible.len(), 2, "lista wraca do pełnej historii");
+    }
+
+    #[test]
+    fn dragging_the_search_field_moves_the_window() {
+        let theme = Theme::dark();
+        let text = TextEngine::none();
+        let size = Size::new(460.0, 560.0);
+        let mut app = app_with(&["cargo test"]);
+        let lay = layout(&app, size, &theme, &text);
+        let start = lay.search.center();
+
+        let press = Event::PointerButton(PointerEvent {
+            position: start,
+            button: PointerButton::Left,
+            state: ButtonState::Pressed,
+            modifiers: libluna_core::Modifiers::NONE,
+        });
+        handle_events(&mut app, &[press], size, &theme, &text);
+        assert!(!app.pending_move, "klik bez ruchu nie przesuwa okna");
+
+        let jitter = Event::PointerMotion {
+            position: Point::new(start.x + 2.0, start.y),
+            modifiers: libluna_core::Modifiers::NONE,
+        };
+        handle_events(&mut app, &[jitter], size, &theme, &text);
+        assert!(!app.pending_move, "mały ruch to nadal klik");
+
+        let drag = Event::PointerMotion {
+            position: Point::new(start.x + 12.0, start.y),
+            modifiers: libluna_core::Modifiers::NONE,
+        };
+        handle_events(&mut app, &[drag], size, &theme, &text);
+        assert!(app.pending_move, "przeciągnięcie z pola przesuwa okno");
     }
 
     #[test]
@@ -773,7 +860,7 @@ mod tests {
         let app = app_with(&["a", "b", "c"]);
         let theme = Theme::light();
         let text = TextEngine::system();
-        let lay = layout(&app, Size::new(400.0, 600.0), &theme);
+        let lay = layout(&app, Size::new(400.0, 600.0), &theme, &text);
         let point = Point::new(40.0, lay.list.y() + ROW_HEIGHT * 1.5);
         assert_eq!(row_at(&app, &lay, point), Some(1));
         // Poza listą (np. na pasku tytułu) nic nie trafiamy.
