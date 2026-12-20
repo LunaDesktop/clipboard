@@ -1,19 +1,27 @@
 # Luna Clipboard
 
-Historia schowka środowiska Luna: ostatnie skopiowane teksty, filtr po całej
-treści, przypinanie (`Ctrl+P` / gwiazdka) i wklejanie z powrotem
-(`Enter` / dwuklik). Przypięte wpisy nigdy nie wypadają z historii.
-Plik `~/.config/luna/clipboard.conf` ma prawa `0600`; aplikacja nie łączy się
-z siecią.
+Clipboard history for the Luna environment: recently copied texts, a filter
+across the entire content, pinning (`Ctrl+P` / star) and pasting back
+(`Enter` / double-click). Pinned entries never fall out of the history.
+The file `~/.config/luna/clipboard.conf` has permissions `0600`; the app does
+not connect to the network.
 
-## Budowanie i uruchamianie
+## Building and running
 
 ```sh
 cargo build --release --locked
 cargo run --locked
-cargo run --bin preview   # podglądy do docs/images
+cargo run --bin preview   # previews into docs/images
 ```
 
-Wymaga kompozytora Selene. libLunę `cargo` pobiera z repozytorium
-https://github.com/LunaDesktop/libLuna (w monorepo Luna są to ścieżki `../libluna`).
-Więcej: `docs/clipboard.md` w monorepo Luna.
+Requires the Selene compositor. `cargo` fetches libLuna from the repository
+https://github.com/LunaDesktop/libLuna (in the Luna monorepo these are paths `../libluna`).
+More: `docs/clipboard.md` in the Luna monorepo.
+
+## Screenshots
+
+![Luna Clipboard history](docs/images/clipboard-list.png)
+
+![Empty clipboard](docs/images/clipboard-empty.png)
+
+![About Luna Clipboard](docs/images/clipboard-about.png)
