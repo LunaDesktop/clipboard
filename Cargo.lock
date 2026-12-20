@@ -98,9 +98,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.14.0"
+version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
 dependencies = [
  "find-msvc-tools",
  "shlex",
@@ -294,21 +294,24 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libluna-core"
 version = "0.1.0"
+source = "git+https://github.com/LunaDesktop/libLuna.git#1286fa5e3ec6127f45913d1805903262d20cc888"
 
 [[package]]
 name = "libluna-i18n"
 version = "0.1.0"
+source = "git+https://github.com/LunaDesktop/libLuna.git#1286fa5e3ec6127f45913d1805903262d20cc888"
 
 [[package]]
 name = "libluna-platform"
 version = "0.1.0"
+source = "git+https://github.com/LunaDesktop/libLuna.git#1286fa5e3ec6127f45913d1805903262d20cc888"
 dependencies = [
  "calloop",
  "libc",
@@ -321,6 +324,7 @@ dependencies = [
 [[package]]
 name = "libluna-render"
 version = "0.1.0"
+source = "git+https://github.com/LunaDesktop/libLuna.git#1286fa5e3ec6127f45913d1805903262d20cc888"
 dependencies = [
  "fontdue",
  "libluna-core",
@@ -332,6 +336,7 @@ dependencies = [
 [[package]]
 name = "libluna-widgets"
 version = "0.1.0"
+source = "git+https://github.com/LunaDesktop/libLuna.git#1286fa5e3ec6127f45913d1805903262d20cc888"
 dependencies = [
  "libluna-core",
  "libluna-render",
@@ -377,6 +382,7 @@ dependencies = [
 [[package]]
 name = "luna-i18n"
 version = "0.0.9"
+source = "git+https://github.com/LunaDesktop/luna-i18n.git#3fe4e619211df6a29f31fe54667431d3a6604492"
 dependencies = [
  "libluna-i18n",
 ]
@@ -384,6 +390,7 @@ dependencies = [
 [[package]]
 name = "luna-text"
 version = "0.1.0"
+source = "git+https://github.com/LunaDesktop/libLuna.git#1286fa5e3ec6127f45913d1805903262d20cc888"
 dependencies = [
  "harfrust",
  "read-fonts",
@@ -619,9 +626,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "smithay-client-toolkit"
