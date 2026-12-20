@@ -3,12 +3,14 @@
 //! Uruchom: `cargo run --bin preview`
 //! → `docs/images/clipboard-list.png`, `clipboard-empty.png`, `clipboard-about.png`.
 
+use std::cell::RefCell;
 use std::error::Error;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use libluna_core::{Size, Theme};
-use libluna_i18n::{set_locale, Locale};
-use libluna_render::{Scene, SoftwareRenderer, TextEngine};
+use libluna_i18n::LunaI18n;
+use libluna_render::{Scene, SoftwareRenderer, TextEngine, TextLayout};
 use luna_clipboard::app::App;
 use luna_clipboard::history::History;
 use luna_clipboard::ui;
@@ -19,26 +21,25 @@ const SIZE: Size = Size {
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
-    set_locale(Locale::new("pl"));
-
+    let i18n = Rc::new(RefCell::new(luna_clipboard::i18n::new("pl")));
     let text = TextEngine::system();
     let dark = Theme::dark();
 
-    let mut list = demo(true);
+    let mut list = demo(true, Rc::clone(&i18n));
     list.selected = 1;
     save(&mut list, &dark, &text, "clipboard-list.png")?;
 
-    let mut empty = demo(false);
+    let mut empty = demo(false, Rc::clone(&i18n));
     save(&mut empty, &dark, &text, "clipboard-empty.png")?;
 
-    let mut about = demo(true);
+    let mut about = demo(true, i18n);
     about.about = true;
     save(&mut about, &dark, &text, "clipboard-about.png")?;
     Ok(())
 }
 
-fn demo(with_entries: bool) -> App {
-    let mut app = App::launch();
+fn demo(with_entries: bool, i18n: Rc<RefCell<LunaI18n>>) -> App {
+    let mut app = App::launch(i18n);
     app.history = History::default();
     if with_entries {
         let now = History::now();
@@ -70,7 +71,12 @@ fn demo(with_entries: bool) -> App {
     app
 }
 
-fn save(app: &mut App, theme: &Theme, text: &TextEngine, name: &str) -> Result<(), Box<dyn Error>> {
+fn save(
+    app: &mut App,
+    theme: &Theme,
+    text: &dyn TextLayout,
+    name: &str,
+) -> Result<(), Box<dyn Error>> {
     let mut scene = Scene::new();
     ui::paint(app, &mut scene, SIZE, theme, text);
 

@@ -28,9 +28,9 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "autocfg"
-version = "1.5.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "base64"
@@ -98,9 +98,9 @@ dependencies = [
 
 [[package]]
 name = "cc"
-version = "1.13.0"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "53b4e5299ae8fd0d9e848f3efafd5b4feed729b8c731df9d62375cb1efdc3f4e"
+checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
 dependencies = [
  "find-msvc-tools",
  "shlex",
@@ -199,9 +199,9 @@ dependencies = [
 
 [[package]]
 name = "find-msvc-tools"
-version = "0.1.17"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f35b0b9b788e7109a8eb0607f5c8a13495edee3ef8e246f60f0664a7cd25b277"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "flate2"
@@ -300,23 +300,19 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "libluna-core"
-version = "0.0.9"
+version = "0.1.0"
 
 [[package]]
 name = "libluna-i18n"
-version = "0.0.9"
-dependencies = [
- "libluna-core",
-]
+version = "0.1.0"
 
 [[package]]
 name = "libluna-platform"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "calloop",
  "libc",
  "libluna-core",
- "libluna-i18n",
  "libluna-render",
  "smithay-client-toolkit",
  "wayland-client",
@@ -324,7 +320,7 @@ dependencies = [
 
 [[package]]
 name = "libluna-render"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "fontdue",
  "libluna-core",
@@ -335,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "libluna-widgets"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "libluna-core",
  "libluna-render",
@@ -372,15 +368,22 @@ name = "luna-clipboard"
 version = "0.1.0"
 dependencies = [
  "libluna-core",
- "libluna-i18n",
  "libluna-platform",
  "libluna-render",
  "libluna-widgets",
+ "luna-i18n",
+]
+
+[[package]]
+name = "luna-i18n"
+version = "0.0.9"
+dependencies = [
+ "libluna-i18n",
 ]
 
 [[package]]
 name = "luna-text"
-version = "0.0.9"
+version = "0.1.0"
 dependencies = [
  "harfrust",
  "read-fonts",
@@ -604,9 +607,9 @@ dependencies = [
 
 [[package]]
 name = "siphasher"
-version = "1.0.4"
+version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
+checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "slab"
@@ -770,9 +773,9 @@ checksum = "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
 
 [[package]]
 name = "unicode-segmentation"
-version = "1.13.3"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "usvg"
@@ -1025,6 +1028,6 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"

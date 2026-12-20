@@ -4,11 +4,13 @@
 //! trafiają w prostokąty zebrane w [`App::hits`]. Historia żyje w
 //! `~/.config/luna/clipboard.conf` (prawa `0600`) i nie opuszcza komputera.
 
+use std::cell::RefCell;
 use std::error::Error;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use libluna_core::{Event, Point, Rect, ThemeSettings, WindowEvent};
-use libluna_i18n::{load_catalogs_from_dirs, preferred_locale, set_locale, tr};
+use libluna_i18n::LunaI18n;
 use libluna_platform::{run as run_app, AppConfig, Frame};
 use libluna_widgets::{SearchEntry, WindowControl};
 
@@ -22,6 +24,7 @@ const DOUBLE_CLICK: Duration = Duration::from_millis(400);
 
 /// Stan aplikacji.
 pub struct App {
+    i18n: Rc<RefCell<LunaI18n>>,
     pub history: History,
     /// Indeksy historii widoczne po filtrze (kolejność jak w historii).
     pub visible: Vec<usize>,
@@ -66,15 +69,17 @@ pub enum Hit {
 }
 
 impl App {
-    pub fn launch() -> Self {
+    pub fn launch(i18n: Rc<RefCell<LunaI18n>>) -> Self {
+        let placeholder = i18n.borrow().tr("Search clipboard").to_owned();
         let mut app = Self {
+            i18n,
             history: History::load(),
             visible: Vec::new(),
             selected: 0,
             scroll: 0.0,
             viewport: 0.0,
             hover: None,
-            search: SearchEntry::new(tr("Search clipboard")),
+            search: SearchEntry::new(placeholder),
             search_active: false,
             about: false,
             toast: None,
@@ -155,6 +160,16 @@ impl App {
         self.scroll = self.scroll.clamp(0.0, max);
     }
 
+    /// Translates a key using this application's own i18n instance.
+    pub fn tr(&self, key: &str) -> String {
+        self.i18n.borrow().tr(key).to_owned()
+    }
+
+    /// Translates a key with `{arguments}` using this application's own i18n instance.
+    pub fn tr_args(&self, key: &str, args: &[(&str, &str)]) -> String {
+        self.i18n.borrow().tr_args(key, args)
+    }
+
     /// Kopiuje zaznaczony wpis z powrotem do schowka systemowego.
     pub fn copy_selected(&mut self) {
         let Some(index) = self.selected_entry() else {
@@ -164,13 +179,15 @@ impl App {
             return;
         };
         self.clipboard_text = Some(entry.text.clone());
-        self.notify(tr("Copied to clipboard"));
+        let message = self.tr("Copied to clipboard");
+        self.notify(message);
     }
 
     /// Dopisuje tekst ze schowka (pomija duplikat ostatniego wpisu).
     pub fn record(&mut self, text: &str) {
         if text.len() > crate::history::MAX_ENTRY_BYTES {
-            self.notify(tr("Entry too large to keep in history"));
+            let message = self.tr("Entry too large to keep in history");
+            self.notify(message);
             return;
         }
         if self.history.push(text) {
@@ -185,7 +202,8 @@ impl App {
         };
         self.history.toggle_pin(index);
         self.dirty = true;
-        self.notify(tr("Pin toggled"));
+        let message = self.tr("Pin toggled");
+        self.notify(message);
     }
 
     pub fn remove_selected(&mut self) {
@@ -195,7 +213,8 @@ impl App {
         self.history.remove(index);
         self.dirty = true;
         self.recompute();
-        self.notify(tr("Entry removed"));
+        let message = self.tr("Entry removed");
+        self.notify(message);
     }
 
     pub fn notify(&mut self, text: impl Into<String>) {
@@ -220,6 +239,7 @@ impl App {
         }
         Some(crate::ui::format_age(
             History::now().saturating_sub(entry.at),
+            &self.i18n.borrow(),
         ))
     }
 
@@ -240,13 +260,14 @@ impl App {
 
 /// Pętla aplikacji i podpięcie do schowka systemowego.
 pub fn run() -> Result<(), Box<dyn Error>> {
-    set_locale(preferred_locale());
-    load_catalogs_from_dirs();
-
-    let mut app = App::launch();
+    let i18n = Rc::new(RefCell::new(crate::i18n::from_config()));
+    let title = i18n.borrow().tr("Clipboard").to_owned();
+    let poll_i18n = Rc::clone(&i18n);
+    let mut app = App::launch(i18n);
     let settings = ThemeSettings::load();
     let system_dark = libluna_core::appearance::system_dark();
-    let config = AppConfig::new(tr("Clipboard"))
+    let config = AppConfig::new(title)
+        .poll(move || poll_i18n.borrow_mut().poll_config())
         .app_id("eu.luna.Clipboard")
         .initial_size(460, 560)
         .settings(settings)
@@ -261,7 +282,7 @@ pub fn run() -> Result<(), Box<dyn Error>> {
         crate::ui::handle_events(&mut app, frame.events, frame.size, &theme, frame.text);
         app.save_if_dirty();
 
-        let title = tr("Clipboard");
+        let title = app.tr("Clipboard");
         if title != last_title {
             frame.set_title(title.clone());
             last_title = title;
@@ -330,8 +351,12 @@ pub fn handle_event(app: &mut App, event: &Event) -> bool {
 mod tests {
     use super::*;
 
+    fn test_i18n() -> Rc<RefCell<LunaI18n>> {
+        Rc::new(RefCell::new(crate::i18n::new("en")))
+    }
+
     fn app_with(entries: &[(&str, bool)]) -> App {
-        let mut app = App::launch();
+        let mut app = App::launch(test_i18n());
         app.history = History::default();
         for (index, (text, pinned)) in entries.iter().enumerate() {
             app.history.push_at(text, index as u64 + 1);
@@ -346,7 +371,7 @@ mod tests {
 
     #[test]
     fn clipboard_change_requests_a_read_instead_of_reading_inline() {
-        let mut app = App::launch();
+        let mut app = App::launch(test_i18n());
         assert!(handle_event(&mut app, &Event::ClipboardChanged));
         assert!(app.pending_read);
     }

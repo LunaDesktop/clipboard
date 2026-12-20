@@ -15,3 +15,5 @@ use std::error::Error;
 pub fn run_clipboard() -> Result<(), Box<dyn Error>> {
     app::run()
 }
+
+pub mod i18n;

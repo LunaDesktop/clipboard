@@ -1,0 +1,23 @@
+# apps/clipboard — katalog tłumaczeń pakietu.
+Clipboard = Zwischenablage
+Search clipboard = Zwischenablage durchsuchen
+Copied to clipboard = In die Zwischenablage kopiert
+Pin toggled = Anheftung geändert
+Entry removed = Eintrag entfernt
+just now = gerade eben
+{n} min ago = vor {n} Min.
+{n} h ago = vor {n} Std.
+{n} d ago = vor {n} Tagen
+{n} lines = {n} Zeilen
+{n} entries = {n} Einträge
+Enter copies = Eingabe kopiert
+Ctrl+P pins = Strg+P heftet an
+The clipboard is empty = Die Zwischenablage ist leer
+Copy something and it will show up here = Kopiere etwas, es erscheint dann hier
+(empty) = (leer)
+Clipboard history stays on this computer = Der Verlauf bleibt auf diesem Rechner
+Stored in ~/.config/luna/clipboard.conf (mode 0600) = Gespeichert in ~/.config/luna/clipboard.conf (Rechte 0600)
+Entry too large to keep in history = Eintrag zu groß für den Verlauf
+1 min ago = vor 1 Min.
+1 h ago = vor 1 Std.
+1 d ago = vor 1 Tag

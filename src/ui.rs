@@ -8,8 +8,10 @@ use libluna_core::style::weight;
 use libluna_core::{
     ButtonState, Color, Event, KeyEvent, Point, PointerButton, Rect, Size, Theme, WindowEvent,
 };
-use libluna_i18n::{tr, tr_args};
-use libluna_render::{Scene, TextEngine};
+use libluna_i18n::LunaI18n;
+#[cfg(test)]
+use libluna_render::TextEngine;
+use libluna_render::{Scene, TextLayout};
 use libluna_widgets::{
     paint_icon, Button, ButtonVariant, ControlsSide, HeaderBar, IconName, PaintCtx, TitleAlign,
     WindowControl,
@@ -58,7 +60,7 @@ struct Layout {
     footer: Rect,
 }
 
-fn layout(app: &App, size: Size, theme: &Theme, text: &TextEngine) -> Layout {
+fn layout(app: &App, size: Size, theme: &Theme, text: &dyn TextLayout) -> Layout {
     let header = Rect::from_xywh(0.0, 0.0, size.width, HEADER_HEIGHT);
     // Wyszukiwarka siedzi w pasku tytułu: za tytułem, przed kontrolkami okna.
     //
@@ -69,7 +71,11 @@ fn layout(app: &App, size: Size, theme: &Theme, text: &TextEngine) -> Layout {
         .controls_layout(header, theme)
         .content;
     let title_width = text
-        .measure(&tr("Clipboard"), theme.typography.body.size, weight::BOLD)
+        .measure(
+            &app.tr("Clipboard"),
+            theme.typography.body.size,
+            weight::BOLD,
+        )
         .width;
     let search_h = app.search.height(theme);
     let search_x = content.x() + title_width + theme.spacing.md;
@@ -91,31 +97,31 @@ fn layout(app: &App, size: Size, theme: &Theme, text: &TextEngine) -> Layout {
 }
 
 /// „teraz”, „5 min temu”, „1 godz. temu”, „3 dni temu” (z liczbą pojedynczą).
-pub fn format_age(secs: u64) -> String {
+pub fn format_age(secs: u64, i18n: &LunaI18n) -> String {
     if secs < 60 {
-        return tr("just now").to_owned();
+        return i18n.tr("just now").to_owned();
     }
     if secs < 3_600 {
         let n = secs / 60;
         return if n == 1 {
-            tr("1 min ago").to_owned()
+            i18n.tr("1 min ago").to_owned()
         } else {
-            tr_args("{n} min ago", &[("n", &n.to_string())])
+            i18n.tr_args("{n} min ago", &[("n", &n.to_string())])
         };
     }
     if secs < 86_400 {
         let n = secs / 3_600;
         return if n == 1 {
-            tr("1 h ago").to_owned()
+            i18n.tr("1 h ago").to_owned()
         } else {
-            tr_args("{n} h ago", &[("n", &n.to_string())])
+            i18n.tr_args("{n} h ago", &[("n", &n.to_string())])
         };
     }
     let n = secs / 86_400;
     if n == 1 {
-        tr("1 d ago").to_owned()
+        i18n.tr("1 d ago").to_owned()
     } else {
-        tr_args("{n} d ago", &[("n", &n.to_string())])
+        i18n.tr_args("{n} d ago", &[("n", &n.to_string())])
     }
 }
 
@@ -144,7 +150,7 @@ fn count_lines(text: &str) -> usize {
         .count()
 }
 
-pub fn paint(app: &mut App, scene: &mut Scene, size: Size, theme: &Theme, text: &TextEngine) {
+pub fn paint(app: &mut App, scene: &mut Scene, size: Size, theme: &Theme, text: &dyn TextLayout) {
     app.hits.clear();
     let mut ctx = PaintCtx::new(scene, theme, text);
 
@@ -158,7 +164,7 @@ pub fn paint(app: &mut App, scene: &mut Scene, size: Size, theme: &Theme, text: 
     app.clamp_scroll();
 
     let header = HeaderBar::new()
-        .title(tr("Clipboard"))
+        .title(app.tr("Clipboard"))
         .title_align(TitleAlign::Start)
         .controls(ControlsSide::Right);
     header.paint(&mut ctx, lay.header, app.controls_hover);
@@ -174,7 +180,7 @@ pub fn paint(app: &mut App, scene: &mut Scene, size: Size, theme: &Theme, text: 
 
 fn paint_list(app: &mut App, ctx: &mut PaintCtx, lay: &Layout) {
     if app.visible.is_empty() {
-        paint_empty(ctx, lay.list);
+        paint_empty(app, ctx, lay.list);
         return;
     }
     ctx.scene.push_clip(lay.list);
@@ -271,7 +277,7 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
     let text_left = rect.x() + PAD;
     let text_width = (pin_rect.x() - 8.0 - text_left).max(0.0);
     let line = if preview.is_empty() {
-        tr("(empty)").to_owned()
+        app.tr("(empty)")
     } else {
         preview
     };
@@ -302,7 +308,7 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
         );
     }
     if lines > 1 {
-        let more = tr_args("{n} lines", &[("n", &lines.to_string())]);
+        let more = app.tr_args("{n} lines", &[("n", &lines.to_string())]);
         ctx.label_left(
             text_left,
             rect.center().y + body_size * 0.62,
@@ -336,7 +342,7 @@ fn paint_scrollbar(app: &App, ctx: &mut PaintCtx, lay: &Layout) {
         .fill_rounded_rect(thumb, 2.0, ctx.theme.colors.dim_text.scale_alpha(0.55));
 }
 
-fn paint_empty(ctx: &mut PaintCtx, list: Rect) {
+fn paint_empty(app: &App, ctx: &mut PaintCtx, list: Rect) {
     let theme = *ctx.theme;
     let center = Point::new(list.center().x, list.center().y - 18.0);
     ctx.scene
@@ -351,7 +357,7 @@ fn paint_empty(ctx: &mut PaintCtx, list: Rect) {
         center.x,
         center.y + 46.0,
         &fit(
-            &tr("The clipboard is empty"),
+            &app.tr("The clipboard is empty"),
             (list.width() - 32.0).max(0.0),
             theme.typography.body.size,
             weight::MEDIUM,
@@ -365,7 +371,7 @@ fn paint_empty(ctx: &mut PaintCtx, list: Rect) {
         center.x,
         center.y + 68.0,
         &fit(
-            &tr("Copy something and it will show up here"),
+            &app.tr("Copy something and it will show up here"),
             (list.width() - 32.0).max(0.0),
             theme.typography.caption.size,
             weight::NORMAL,
@@ -382,7 +388,7 @@ fn paint_footer(app: &mut App, ctx: &mut PaintCtx, lay: &Layout) {
     let label = match &app.toast {
         Some((message, _)) => message.clone(),
         None if app.visible.is_empty() => String::new(),
-        None => tr_args("{n} entries", &[("n", &app.visible.len().to_string())]),
+        None => app.tr_args("{n} entries", &[("n", &app.visible.len().to_string())]),
     };
     let color = if app.toast.is_some() {
         theme.colors.accent
@@ -397,7 +403,7 @@ fn paint_footer(app: &mut App, ctx: &mut PaintCtx, lay: &Layout) {
         weight::NORMAL,
         color,
     );
-    let hint = format!("{}  ·  {}", tr("Enter copies"), tr("Ctrl+P pins"));
+    let hint = format!("{}  ·  {}", app.tr("Enter copies"), app.tr("Ctrl+P pins"));
     // Podpowiedź chowamy, gdy zabraknie miejsca — inaczej nachodzi na licznik.
     let cap = theme.typography.caption.size;
     let left_width = ctx.measure(&label, cap, weight::NORMAL);
@@ -438,7 +444,7 @@ fn paint_about(app: &mut App, ctx: &mut PaintCtx, size: Size) {
     ctx.label_center(
         card.center().x,
         card.y() + 40.0,
-        &tr("Clipboard"),
+        &app.tr("Clipboard"),
         theme.typography.title.size,
         weight::BOLD,
         theme.colors.text,
@@ -446,7 +452,7 @@ fn paint_about(app: &mut App, ctx: &mut PaintCtx, size: Size) {
     ctx.label_center(
         card.center().x,
         card.y() + 66.0,
-        &format!("{} {}", tr("Version"), env!("CARGO_PKG_VERSION")),
+        &format!("{} {}", app.tr("Version"), env!("CARGO_PKG_VERSION")),
         theme.typography.caption.size,
         weight::NORMAL,
         theme.colors.dim_text,
@@ -456,7 +462,7 @@ fn paint_about(app: &mut App, ctx: &mut PaintCtx, size: Size) {
         card.center().x,
         card.y() + 96.0,
         &fit(
-            &tr("Clipboard history stays on this computer"),
+            &app.tr("Clipboard history stays on this computer"),
             max_text,
             theme.typography.body.size,
             weight::NORMAL,
@@ -470,7 +476,7 @@ fn paint_about(app: &mut App, ctx: &mut PaintCtx, size: Size) {
         card.center().x,
         card.y() + 118.0,
         &fit(
-            &tr("Stored in ~/.config/luna/clipboard.conf (mode 0600)"),
+            &app.tr("Stored in ~/.config/luna/clipboard.conf (mode 0600)"),
             max_text,
             theme.typography.caption.size,
             weight::NORMAL,
@@ -482,7 +488,7 @@ fn paint_about(app: &mut App, ctx: &mut PaintCtx, size: Size) {
     );
 
     // Przycisk dopasowuje szerokość do etykiety (tłumaczenia mają różną długość).
-    let button = Button::new(tr("Close dialog")).variant(ButtonVariant::Suggested);
+    let button = Button::new(app.tr("Close dialog")).variant(ButtonVariant::Suggested);
     let width = button.width(ctx.text, &theme).max(88.0);
     let height = button.height(&theme).max(32.0);
     let rect = Rect::from_xywh(
@@ -496,7 +502,7 @@ fn paint_about(app: &mut App, ctx: &mut PaintCtx, size: Size) {
 }
 
 /// Skraca napis wielokropkiem do `max_width`.
-fn fit(text: &str, max_width: f64, size: f64, weight: u16, engine: &TextEngine) -> String {
+fn fit(text: &str, max_width: f64, size: f64, weight: u16, engine: &dyn TextLayout) -> String {
     if max_width <= 0.0 {
         return String::new();
     }
@@ -535,7 +541,7 @@ pub fn handle_events(
     events: &[Event],
     size: Size,
     theme: &Theme,
-    text: &TextEngine,
+    text: &dyn TextLayout,
 ) {
     let lay = layout(app, size, theme, text);
     app.viewport = lay.list.height();
@@ -721,9 +727,15 @@ mod tests {
     use super::*;
     use crate::history::History;
     use libluna_core::{Modifiers, PointerEvent};
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    fn test_i18n() -> Rc<RefCell<LunaI18n>> {
+        Rc::new(RefCell::new(crate::i18n::new("en")))
+    }
 
     fn app_with(texts: &[&str]) -> App {
-        let mut app = App::launch();
+        let mut app = App::launch(test_i18n());
         app.history = History::default();
         for (index, text) in texts.iter().enumerate() {
             app.history.push_at(text, index as u64 + 1);
@@ -838,14 +850,16 @@ mod tests {
 
     #[test]
     fn age_labels_switch_units() {
-        assert_eq!(format_age(5), tr("just now"));
-        assert!(format_age(600).contains('1'));
-        assert!(format_age(7_200).contains('2'));
-        assert!(format_age(3 * 86_400).contains('3'));
+        let i18n = test_i18n();
+        let i18n = i18n.borrow();
+        assert_eq!(format_age(5, &i18n), i18n.tr("just now").to_owned());
+        assert!(format_age(600, &i18n).contains('1'));
+        assert!(format_age(7_200, &i18n).contains('2'));
+        assert!(format_age(3 * 86_400, &i18n).contains('3'));
         // Liczba pojedyncza ma własne tłumaczenie („1 dzień temu”, nie „1 dni”).
-        assert_eq!(format_age(60), tr("1 min ago"));
-        assert_eq!(format_age(3_600), tr("1 h ago"));
-        assert_eq!(format_age(86_400), tr("1 d ago"));
+        assert_eq!(format_age(60, &i18n), i18n.tr("1 min ago").to_owned());
+        assert_eq!(format_age(3_600, &i18n), i18n.tr("1 h ago").to_owned());
+        assert_eq!(format_age(86_400, &i18n), i18n.tr("1 d ago").to_owned());
     }
 
     #[test]
@@ -901,12 +915,15 @@ mod preview_tests {
 mod input_contract_tests {
     use super::*;
     use crate::history::History;
+    use std::cell::RefCell;
+    use std::rc::Rc;
 
     #[test]
     fn event_text_is_ignored_because_keys_already_carry_text() {
         // Platforma wysyła i `KeyEvent.text`, i `Event::Text`. Schowek czyta
         // pierwsze źródło — obsługa obu dublowałaby znaki.
-        let mut app = App::launch();
+        let i18n = Rc::new(RefCell::new(crate::i18n::new("en")));
+        let mut app = App::launch(i18n);
         app.history = History::default();
         app.history.push_at("cargo test", 1);
         app.recompute();

@@ -1,0 +1,23 @@
+# apps/clipboard — katalog tłumaczeń pakietu.
+Clipboard = Clipboard
+Search clipboard = Search clipboard
+Copied to clipboard = Copied to clipboard
+Pin toggled = Pin toggled
+Entry removed = Entry removed
+just now = just now
+{n} min ago = {n} min ago
+{n} h ago = {n} h ago
+{n} d ago = {n} d ago
+{n} lines = {n} lines
+{n} entries = {n} entries
+Enter copies = Enter copies
+Ctrl+P pins = Ctrl+P pins
+The clipboard is empty = The clipboard is empty
+Copy something and it will show up here = Copy something and it will show up here
+(empty) = (empty)
+Clipboard history stays on this computer = Clipboard history stays on this computer
+Stored in ~/.config/luna/clipboard.conf (mode 0600) = Stored in ~/.config/luna/clipboard.conf (mode 0600)
+Entry too large to keep in history = Entry too large to keep in history
+1 min ago = 1 min ago
+1 h ago = 1 h ago
+1 d ago = 1 d ago
