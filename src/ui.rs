@@ -6,25 +6,28 @@
 
 use libluna_core::style::weight;
 use libluna_core::{
-    ButtonState, Color, Event, KeyEvent, Point, PointerButton, Rect, Size, Theme, WindowEvent,
+    ButtonState, Event, Insets, KeyEvent, Point, PointerButton, Rect, Size, Theme, WindowEvent,
 };
 use libluna_i18n::LunaI18n;
 #[cfg(test)]
 use libluna_render::TextEngine;
 use libluna_render::{Scene, TextLayout};
 use libluna_widgets::{
-    paint_icon, Button, ButtonVariant, ControlsSide, HeaderBar, IconName, PaintCtx, TitleAlign,
-    WindowControl,
+    centered_modal, edge_scrollbar_viewport, hover_fill, paint_close_button, paint_glass_card,
+    paint_inner_surface, paint_modal_card, paint_overlay_scrollbar, scrollbar_hover_at, Button,
+    ButtonVariant, ControlsSide, HeaderBar, IconButton, IconName, IconTile, PaintCtx, Toolbar,
+    ToolbarState, WindowControl,
 };
 
 use crate::app::{App, Hit};
 
 /// Wysokość wiersza listy (wspólna z przewijaniem i trafieniami).
-pub const ROW_HEIGHT: f64 = 46.0;
+pub const ROW_HEIGHT: f64 = 58.0;
 
-const HEADER_HEIGHT: f64 = 46.0;
-const FOOTER_HEIGHT: f64 = 30.0;
-const PAD: f64 = 14.0;
+const FOOTER_HEIGHT: f64 = 32.0;
+const MARGIN: f64 = 14.0;
+const LIST_PAD: f64 = 8.0;
+const ROW_GAP: f64 = 6.0;
 const PIN_BUTTON: f64 = 26.0;
 /// Ile znaków pierwszego wiersza bierzemy do podglądu.
 ///
@@ -55,41 +58,47 @@ const KEY_Q: u32 = 0x71;
 
 struct Layout {
     header: Rect,
+    /// Obszar paska tytułu oddany paskowi narzędzi (bez kontrolek okna).
+    toolbar: Rect,
     search: Rect,
     list: Rect,
     footer: Rect,
 }
 
+fn clipboard_toolbar(app: &App) -> Toolbar {
+    Toolbar::new()
+        .icon(IconName::Document)
+        .title(app.tr("Clipboard"))
+}
+
 fn layout(app: &App, size: Size, theme: &Theme, text: &dyn TextLayout) -> Layout {
-    let header = Rect::from_xywh(0.0, 0.0, size.width, HEADER_HEIGHT);
-    // Wyszukiwarka siedzi w pasku tytułu: za tytułem, przed kontrolkami okna.
-    //
-    // The search field lives in the title bar, after the title and before the
-    // window controls.
+    let header = Rect::from_xywh(0.0, 0.0, size.width, theme.metrics.headerbar.height);
     let content = HeaderBar::new()
         .controls(ControlsSide::Right)
         .controls_layout(header, theme)
         .content;
-    let title_width = text
-        .measure(
-            &app.tr("Clipboard"),
-            theme.typography.body.size,
-            weight::BOLD,
-        )
-        .width;
+    let toolbar = clipboard_toolbar(app);
+    let _ = toolbar.layout(content, theme, text);
+
+    let footer = Rect::from_xywh(0.0, size.height - FOOTER_HEIGHT, size.width, FOOTER_HEIGHT);
     let search_h = app.search.height(theme);
-    let search_x = content.x() + title_width + theme.spacing.md;
     let search = Rect::from_xywh(
-        search_x,
-        header.center().y - search_h / 2.0,
-        (content.right() - search_x).max(0.0),
+        MARGIN,
+        header.bottom() + 10.0,
+        (size.width - 2.0 * MARGIN).max(0.0),
         search_h,
     );
-    let footer = Rect::from_xywh(0.0, size.height - FOOTER_HEIGHT, size.width, FOOTER_HEIGHT);
-    let top = header.bottom();
-    let list = Rect::from_xywh(0.0, top, size.width, (footer.y() - top).max(0.0));
+    let top = search.bottom() + 10.0;
+    let bottom = (footer.y() - 8.0).max(top);
+    let list = Rect::from_xywh(
+        MARGIN,
+        top,
+        (size.width - 2.0 * MARGIN).max(0.0),
+        (bottom - top).max(0.0),
+    );
     Layout {
         header,
+        toolbar: content,
         search,
         list,
         footer,
@@ -160,14 +169,13 @@ pub fn paint(app: &mut App, scene: &mut Scene, size: Size, theme: &Theme, text: 
     );
 
     let lay = layout(app, size, theme, text);
-    app.viewport = lay.list.height();
+    app.viewport = (lay.list.height() - 2.0 * LIST_PAD).max(0.0);
     app.clamp_scroll();
 
-    let header = HeaderBar::new()
-        .title(app.tr("Clipboard"))
-        .title_align(TitleAlign::Start)
-        .controls(ControlsSide::Right);
+    let header = HeaderBar::new().controls(ControlsSide::Right);
     header.paint(&mut ctx, lay.header, app.controls_hover);
+    let toolbar = clipboard_toolbar(app);
+    toolbar.paint(&mut ctx, lay.toolbar, ToolbarState::pointer(app.pointer));
 
     app.search.paint(&mut ctx, lay.search);
     paint_list(app, &mut ctx, &lay);
@@ -179,17 +187,25 @@ pub fn paint(app: &mut App, scene: &mut Scene, size: Size, theme: &Theme, text: 
 }
 
 fn paint_list(app: &mut App, ctx: &mut PaintCtx, lay: &Layout) {
+    let theme = *ctx.theme;
     if app.visible.is_empty() {
         paint_empty(app, ctx, lay.list);
         return;
     }
-    ctx.scene.push_clip(lay.list);
+    paint_glass_card(ctx, lay.list, theme.radius.large);
+    let inner = lay.list.deflate(Insets::splat(LIST_PAD));
+    ctx.scene.push_clip_rounded(inner, theme.radius.medium);
     // Kopia indeksów: `paint_row` potrzebuje `&mut App` (gwiazdka dopisuje trafienia).
     let rows: Vec<(usize, usize)> = app.visible.iter().copied().enumerate().collect();
     for (row, entry_index) in rows {
-        let top = lay.list.y() + row as f64 * ROW_HEIGHT - app.scroll;
-        let rect = Rect::from_xywh(0.0, top, lay.list.width(), ROW_HEIGHT);
-        if rect.bottom() < lay.list.y() || rect.y() > lay.list.bottom() {
+        let top = inner.y() + row as f64 * ROW_HEIGHT - app.scroll;
+        let rect = Rect::from_xywh(
+            inner.x(),
+            top,
+            inner.width(),
+            (ROW_HEIGHT - ROW_GAP).max(0.0),
+        );
+        if rect.bottom() < inner.y() || rect.y() > inner.bottom() {
             continue;
         }
         paint_row(app, ctx, rect, row, entry_index);
@@ -216,57 +232,57 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
         return;
     };
 
+    paint_inner_surface(ctx, rect, theme.radius.medium);
     if selected {
-        ctx.scene
-            .fill_rect(rect, theme.colors.accent.scale_alpha(0.16));
-        // Pasek akcentu po lewej stronie — zaznaczenie widać też na jasnym tle.
-        ctx.scene.fill_rect(
-            Rect::from_xywh(rect.x(), rect.y(), 3.0, rect.height()),
+        ctx.scene.fill_rounded_rect(
+            rect,
+            theme.radius.medium,
+            theme.colors.accent.scale_alpha(0.16),
+        );
+        ctx.scene.stroke_rounded_rect(
+            rect,
+            theme.radius.medium,
+            1.0,
+            theme.colors.accent.scale_alpha(0.55),
+        );
+        ctx.scene.fill_rounded_rect(
+            Rect::from_xywh(
+                rect.x() + 4.0,
+                rect.y() + 9.0,
+                3.0,
+                (rect.height() - 18.0).max(0.0),
+            ),
+            2.0,
             theme.colors.accent,
         );
     } else if hovered {
         ctx.scene
-            .fill_rect(rect, theme.colors.shade.scale_alpha(1.5));
+            .fill_rounded_rect(rect, theme.radius.medium, hover_fill(&theme));
     }
-    ctx.scene.fill_rect(
-        Rect::from_xywh(
-            rect.x() + PAD,
-            rect.bottom() - 1.0,
-            rect.width() - 2.0 * PAD,
-            1.0,
-        ),
-        theme.colors.border.scale_alpha(0.45),
-    );
+
+    let tile = Rect::from_xywh(rect.x() + 10.0, rect.center().y - 15.0, 30.0, 30.0);
+    let tile_style = if selected {
+        IconTile::new(IconName::Document).accent()
+    } else {
+        IconTile::new(IconName::Document).neutral()
+    };
+    tile_style.paint(ctx, tile);
 
     // Przypięty wpis dostaje gwiazdkę; klik w nią odpina/przypina.
     let pin_rect = Rect::from_xywh(
-        rect.right() - PAD - PIN_BUTTON,
+        rect.right() - 8.0 - PIN_BUTTON,
         rect.center().y - PIN_BUTTON / 2.0,
         PIN_BUTTON,
         PIN_BUTTON,
     );
+    let pin_hovered = app.pointer.is_some_and(|p| pin_rect.contains(p));
     app.hits.push((Hit::Pin(entry_index), pin_rect));
-    if pinned || hovered || selected {
-        let color = if pinned {
-            theme.colors.accent
-        } else {
-            // Unpinned stars must stay readable on the accent-tinted selection;
-            // `dim_text` at a low alpha disappeared into the background.
-            //
-            // Nieprzypięta gwiazdka musi być czytelna także na tle zaznaczenia.
-            theme.colors.text.scale_alpha(0.75)
-        };
-        paint_icon(
-            ctx,
-            IconName::Star,
-            Rect::from_xywh(
-                pin_rect.center().x - 9.0,
-                pin_rect.center().y - 9.0,
-                18.0,
-                18.0,
-            ),
-            color,
-        );
+    if pinned || hovered || selected || pin_hovered {
+        let mut button = IconButton::new(IconName::Star)
+            .active(pinned)
+            .filled(pinned);
+        button.set_hovered(pin_hovered);
+        button.paint(ctx, pin_rect);
     }
 
     let age_width = age
@@ -274,7 +290,7 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
         .map(|label| ctx.measure(label, theme.typography.caption.size, weight::NORMAL) + 12.0)
         .unwrap_or(0.0);
 
-    let text_left = rect.x() + PAD;
+    let text_left = tile.right() + 10.0;
     let text_width = (pin_rect.x() - 8.0 - text_left).max(0.0);
     let line = if preview.is_empty() {
         app.tr("(empty)")
@@ -282,25 +298,31 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
         preview
     };
     let body_size = theme.typography.body.size;
+    let text_y = rect.y() + rect.height() * 0.36;
+    let text_weight = if selected {
+        weight::MEDIUM
+    } else {
+        weight::NORMAL
+    };
 
     ctx.label_left(
         text_left,
-        rect.center().y - body_size * 0.42,
+        text_y,
         &fit(
             &line,
-            (text_width - age_width).max(60.0),
+            (text_width - age_width).max(40.0),
             body_size,
-            weight::NORMAL,
+            text_weight,
             ctx.text,
         ),
         body_size,
-        weight::NORMAL,
+        text_weight,
         theme.colors.text,
     );
     if let Some(age) = age {
         ctx.label_right(
-            rect.right() - PAD - PIN_BUTTON - 8.0,
-            rect.center().y - body_size * 0.42,
+            pin_rect.x() - 6.0,
+            text_y,
             &age,
             theme.typography.caption.size,
             weight::NORMAL,
@@ -311,7 +333,7 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
         let more = app.tr_args("{n} lines", &[("n", &lines.to_string())]);
         ctx.label_left(
             text_left,
-            rect.center().y + body_size * 0.62,
+            rect.y() + rect.height() * 0.72,
             &more,
             theme.typography.caption.size,
             weight::NORMAL,
@@ -321,41 +343,29 @@ fn paint_row(app: &mut App, ctx: &mut PaintCtx, rect: Rect, row: usize, entry_in
 }
 
 fn paint_scrollbar(app: &App, ctx: &mut PaintCtx, lay: &Layout) {
+    let viewport = (lay.list.height() - 2.0 * LIST_PAD).max(0.0);
     let content = app.visible.len() as f64 * ROW_HEIGHT;
-    if content <= lay.list.height() {
+    if content <= viewport {
         return;
     }
-    let track = Rect::from_xywh(
-        lay.list.right() - 6.0,
-        lay.list.y() + 4.0,
-        4.0,
-        (lay.list.height() - 8.0).max(0.0),
-    );
-    ctx.scene
-        .fill_rounded_rect(track, 2.0, ctx.theme.colors.shade.scale_alpha(1.4));
-    let ratio = (lay.list.height() / content).clamp(0.08, 1.0);
-    let thumb_h = (track.height() * ratio).max(20.0);
-    let max_scroll = (content - lay.list.height()).max(1.0);
-    let offset = (app.scroll / max_scroll) * (track.height() - thumb_h);
-    let thumb = Rect::from_xywh(track.x(), track.y() + offset, track.width(), thumb_h);
-    ctx.scene
-        .fill_rounded_rect(thumb, 2.0, ctx.theme.colors.dim_text.scale_alpha(0.55));
+    let track = edge_scrollbar_viewport(lay.list, lay.list, ctx.theme);
+    let hovered = app
+        .pointer
+        .is_some_and(|p| scrollbar_hover_at(track, p, ctx.theme));
+    paint_overlay_scrollbar(ctx, track, app.scroll, content, hovered);
 }
 
 fn paint_empty(app: &App, ctx: &mut PaintCtx, list: Rect) {
     let theme = *ctx.theme;
-    let center = Point::new(list.center().x, list.center().y - 18.0);
+    paint_glass_card(ctx, list, theme.radius.large);
     ctx.scene
-        .fill_circle(center, 26.0, theme.colors.accent.scale_alpha(0.12));
-    paint_icon(
-        ctx,
-        IconName::Edit,
-        Rect::from_xywh(center.x - 13.0, center.y - 13.0, 26.0, 26.0),
-        theme.colors.accent,
-    );
+        .stroke_rounded_rect(list, theme.radius.large, 1.0, theme.colors.border);
+    let center = Point::new(list.center().x, list.center().y - 18.0);
+    let tile = Rect::from_xywh(center.x - 28.0, center.y - 28.0, 56.0, 56.0);
+    IconTile::new(IconName::Document).accent().paint(ctx, tile);
     ctx.label_center(
         center.x,
-        center.y + 46.0,
+        center.y + 48.0,
         &fit(
             &app.tr("The clipboard is empty"),
             (list.width() - 32.0).max(0.0),
@@ -363,13 +373,13 @@ fn paint_empty(app: &App, ctx: &mut PaintCtx, list: Rect) {
             weight::MEDIUM,
             ctx.text,
         ),
-        theme.typography.body.size,
-        weight::MEDIUM,
+        theme.typography.heading.size,
+        weight::BOLD,
         theme.colors.text,
     );
     ctx.label_center(
         center.x,
-        center.y + 68.0,
+        center.y + 74.0,
         &fit(
             &app.tr("Copy something and it will show up here"),
             (list.width() - 32.0).max(0.0),
@@ -377,7 +387,7 @@ fn paint_empty(app: &App, ctx: &mut PaintCtx, list: Rect) {
             weight::NORMAL,
             ctx.text,
         ),
-        theme.typography.caption.size,
+        theme.typography.body.size,
         weight::NORMAL,
         theme.colors.dim_text,
     );
@@ -396,7 +406,7 @@ fn paint_footer(app: &mut App, ctx: &mut PaintCtx, lay: &Layout) {
         theme.colors.dim_text
     };
     ctx.label_left(
-        PAD,
+        MARGIN,
         lay.footer.center().y,
         &label,
         theme.typography.caption.size,
@@ -408,9 +418,9 @@ fn paint_footer(app: &mut App, ctx: &mut PaintCtx, lay: &Layout) {
     let cap = theme.typography.caption.size;
     let left_width = ctx.measure(&label, cap, weight::NORMAL);
     let hint_width = ctx.measure(&hint, cap, weight::NORMAL);
-    if lay.footer.width() - 2.0 * PAD - left_width - 12.0 >= hint_width {
+    if lay.footer.width() - 2.0 * MARGIN - left_width - 12.0 >= hint_width {
         ctx.label_right(
-            lay.footer.right() - PAD,
+            lay.footer.right() - MARGIN,
             lay.footer.center().y,
             &hint,
             cap,
@@ -421,83 +431,79 @@ fn paint_footer(app: &mut App, ctx: &mut PaintCtx, lay: &Layout) {
 }
 
 fn about_rect(size: Size) -> Rect {
-    Rect::from_xywh(
-        (size.width - 360.0) / 2.0,
-        (size.height - 236.0) / 2.0,
-        360.0,
-        236.0,
-    )
+    centered_modal(size, 400.0, 344.0)
 }
 
 fn paint_about(app: &mut App, ctx: &mut PaintCtx, size: Size) {
     let theme = *ctx.theme;
-    ctx.scene.fill_rect(
-        Rect::from_xywh(0.0, 0.0, size.width, size.height),
-        Color::rgba(0.0, 0.0, 0.0, 0.35),
-    );
     let card = about_rect(size);
-    ctx.scene
-        .fill_rounded_rect(card, theme.radius.large, theme.colors.card_bg);
-    ctx.scene
-        .stroke_rounded_rect(card, theme.radius.large, 1.0, theme.colors.border);
+    paint_modal_card(ctx, size, 400.0, 344.0);
+    let close = Rect::from_xywh(card.right() - 20.0 - 28.0, card.y() + 18.0, 28.0, 28.0);
+    paint_close_button(ctx, close, app.pointer.is_some_and(|p| close.contains(p)));
+    app.hits.push((Hit::CloseAbout, close));
 
+    let center = card.center();
+    let icon_rect = Rect::from_xywh(center.x - 32.0, card.y() + 30.0, 64.0, 64.0);
+    IconTile::new(IconName::Document)
+        .accent()
+        .paint(ctx, icon_rect);
     ctx.label_center(
-        card.center().x,
-        card.y() + 40.0,
+        center.x,
+        card.y() + 122.0,
         &app.tr("Clipboard"),
         theme.typography.title.size,
         weight::BOLD,
         theme.colors.text,
     );
     ctx.label_center(
-        card.center().x,
-        card.y() + 66.0,
+        center.x,
+        card.y() + 144.0,
         &format!("{} {}", app.tr("Version"), env!("CARGO_PKG_VERSION")),
         theme.typography.caption.size,
         weight::NORMAL,
         theme.colors.dim_text,
     );
-    let max_text = (card.width() - 32.0).max(0.0);
-    ctx.label_center(
-        card.center().x,
-        card.y() + 96.0,
-        &fit(
-            &app.tr("Clipboard history stays on this computer"),
-            max_text,
-            theme.typography.body.size,
-            weight::NORMAL,
-            ctx.text,
-        ),
+    let text_w = (card.width() - 64.0).max(160.0);
+    let text_x = center.x - text_w / 2.0;
+    ctx.paragraph(
+        Rect::from_xywh(text_x, card.y() + 166.0, text_w, 44.0),
+        &app.tr("Clipboard history stays on this computer"),
         theme.typography.body.size,
+        theme.typography.body.line_height,
         weight::NORMAL,
         theme.colors.text,
+        2,
     );
-    ctx.label_center(
-        card.center().x,
-        card.y() + 118.0,
-        &fit(
-            &app.tr("Stored in ~/.config/luna/clipboard.conf (mode 0600)"),
-            max_text,
-            theme.typography.caption.size,
-            weight::NORMAL,
-            ctx.text,
-        ),
+    ctx.paragraph(
+        Rect::from_xywh(text_x, card.y() + 212.0, text_w, 48.0),
+        &app.tr("Stored in ~/.config/luna/clipboard.conf (mode 0600)"),
         theme.typography.caption.size,
+        theme.typography.caption.line_height,
         weight::NORMAL,
         theme.colors.dim_text,
+        3,
+    );
+    ctx.label_center(
+        center.x,
+        card.y() + 268.0,
+        "© 2026 Luna Project · GPL-3.0-or-later",
+        theme.typography.caption.size,
+        weight::NORMAL,
+        theme.colors.accent,
     );
 
-    // Przycisk dopasowuje szerokość do etykiety (tłumaczenia mają różną długość).
     let button = Button::new(app.tr("Close dialog")).variant(ButtonVariant::Suggested);
-    let width = button.width(ctx.text, &theme).max(88.0);
-    let height = button.height(&theme).max(32.0);
+    let width = button.width(ctx.text, &theme).max(110.0);
+    let height = button.height(&theme).max(36.0);
     let rect = Rect::from_xywh(
-        card.center().x - width / 2.0,
+        center.x - width / 2.0,
         card.bottom() - 20.0 - height,
         width,
         height,
     );
     app.hits.push((Hit::CloseAbout, rect));
+    let mut button = button;
+    button.set_hovered(app.pointer.is_some_and(|p| rect.contains(p)));
     button.paint(ctx, rect);
 }
 
@@ -528,7 +534,7 @@ fn row_at(app: &App, lay: &Layout, point: Point) -> Option<usize> {
     if !lay.list.contains(point) {
         return None;
     }
-    let offset = point.y - lay.list.y() + app.scroll;
+    let offset = point.y - (lay.list.y() + LIST_PAD) + app.scroll;
     if offset < 0.0 {
         return None;
     }
@@ -544,7 +550,7 @@ pub fn handle_events(
     text: &dyn TextLayout,
 ) {
     let lay = layout(app, size, theme, text);
-    app.viewport = lay.list.height();
+    app.viewport = (lay.list.height() - 2.0 * LIST_PAD).max(0.0);
     app.clamp_scroll();
     let header = HeaderBar::new().controls(ControlsSide::Right);
     app.search.set_focused(true);
@@ -679,11 +685,15 @@ fn handle_key(app: &mut App, key: &KeyEvent, lay: &Layout) {
         KEY_UP => app.move_selection(-1),
         KEY_DOWN => app.move_selection(1),
         KEY_PAGE_UP => {
-            let page = (lay.list.height() / ROW_HEIGHT).floor().max(1.0) as i32;
+            let page = (((lay.list.height() - 2.0 * LIST_PAD).max(ROW_HEIGHT)) / ROW_HEIGHT)
+                .floor()
+                .max(1.0) as i32;
             app.move_selection(-page);
         }
         KEY_PAGE_DOWN => {
-            let page = (lay.list.height() / ROW_HEIGHT).floor().max(1.0) as i32;
+            let page = (((lay.list.height() - 2.0 * LIST_PAD).max(ROW_HEIGHT)) / ROW_HEIGHT)
+                .floor()
+                .max(1.0) as i32;
             app.move_selection(page);
         }
         // `Ctrl+Home`/`Ctrl+End` skaczą na początek/koniec listy, a samo
