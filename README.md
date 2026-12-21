@@ -20,8 +20,8 @@ More: `docs/clipboard.md` in the Luna monorepo.
 
 ## Screenshots
 
-![Luna Clipboard history](../../docs/images/clipboard-list.png)
+![Luna Clipboard history](docs/images/clipboard-list.png)
 
-![Empty clipboard](../../docs/images/clipboard-empty.png)
+![Empty clipboard](docs/images/clipboard-empty.png)
 
-![About Luna Clipboard](../../docs/images/clipboard-about.png)
+![About Luna Clipboard](docs/images/clipboard-about.png)
