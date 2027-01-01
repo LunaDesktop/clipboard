@@ -652,7 +652,7 @@ pub fn handle_events(
                 app.search.cancel_drag();
             }
             Event::Scroll(scroll) => {
-                app.scroll -= scroll.dy;
+                app.scroll += scroll.dy;
                 app.clamp_scroll();
             }
             Event::Key(key) if key.state == ButtonState::Pressed => {
